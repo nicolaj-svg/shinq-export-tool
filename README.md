@@ -5,7 +5,7 @@ Windows-Programm für Mods: Zielkanal wählen und Twitch-VODs zu YouTube exporti
 ## Einrichten (einmal, der Streamer)
 1. **Twitch:** In der [Twitch-Konsole](https://dev.twitch.tv/console/apps) eine App anlegen, Client-Typ „Öffentlich“, OAuth Redirect URL `http://localhost`. Die Client-ID kopieren.
 2. **Google:** In der [Google Cloud Console](https://console.cloud.google.com) ein Projekt anlegen, „YouTube Data API v3“ aktivieren und einen OAuth-Client vom Typ „Desktop-App“ anlegen. Client-ID und Client-Secret kopieren. Die App auf „In Produktion“ stellen, im Status „Test“ läuft jede Verbindung nach 7 Tagen ab.
-3. `shinq-Export.exe` in einen eigenen Ordner legen, starten und die Angaben eintragen. Daneben entsteht `shinq-Export.json`.
+3. `shinq-Export.exe` unter „Releases“ herunterladen, in einen eigenen Ordner legen, starten und die Angaben eintragen. Daneben entsteht `shinq-Export.json`.
 4. Den Mods beide Dateien zusammen schicken, nicht öffentlich ins Netz stellen.
 
 ## Benutzen
@@ -27,5 +27,8 @@ npm install
 npm test
 npm run build  # dist/shinq-Export.exe
 ```
+
+## Neue Version veröffentlichen
+`version` in `package.json` erhöhen und auf `main` pushen. GitHub testet und baut dann unter Windows, startet die `.exe` einmal und legt sie unter „Releases“ ab.
 
 Die `.exe` enthält [yt-dlp](https://github.com/yt-dlp/yt-dlp) und [ffmpeg](https://ffmpeg.org) (GPL).

@@ -17,7 +17,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
 const start = () => openCore({
   folder, configFile: join(folder, 'shinq-Export.json'), lock: s => Buffer.from(s).toString('hex'), unlock: s => Buffer.from(s, 'hex').toString(),
   openLink: async url => { fetch(url.replace('https://', mock.origin + '/')).catch(() => {}) },
-  ytdlp: async () => ({ program: fileURLToPath(new URL('fake-ytdlp.mjs', import.meta.url)) }),
+  ytdlp: async () => ({ program: process.execPath, args: [fileURLToPath(new URL('fake-ytdlp.mjs', import.meta.url))] }),
 })
 const state = async () => (await core.call('state')).data
 async function until(check) {

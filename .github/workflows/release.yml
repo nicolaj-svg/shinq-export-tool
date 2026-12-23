@@ -43,10 +43,12 @@ jobs:
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
+          # Als Variable, weil PowerShell auch „ und “ als Anführungszeichen liest
+          NOTES: 'Windows-Programm, läuft ohne Installation. Windows warnt beim ersten Start: „Weitere Informationen“, dann „Trotzdem ausführen“.'
         run: |
           $tag = 'v' + (Get-Content package.json | ConvertFrom-Json).version
           $known = gh release list --limit 100 --json tagName --jq '.[].tagName'
           if ($LASTEXITCODE) { exit 1 }
           if ($known -contains $tag) { "$tag gibt es schon, kein neues Release"; exit 0 }
-          gh release create $tag dist/shinq-Export.exe --target $env:GITHUB_SHA --title "shinq Export $tag" --notes "Windows-Programm, läuft ohne Installation. Windows warnt beim ersten Start: „Weitere Informationen“, dann „Trotzdem ausführen“."
+          gh release create $tag dist/shinq-Export.exe --target $env:GITHUB_SHA --title "shinq Export $tag" --notes $env:NOTES
           exit $LASTEXITCODE

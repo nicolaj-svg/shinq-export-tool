@@ -1,0 +1,179 @@
+// Oberfläche: einrichten, anmelden, Zielkanal wählen, VOD starten, Fortschritt sehen
+const $ = (sel, root = document) => root.querySelector(sel)
+const $$ = sel => [...document.querySelectorAll(sel)]
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+async function api(name, input) {
+  const { data, error } = await window.shinq.call(name, input)
+  if (error !== undefined) throw new Error(error)
+  return data
+}
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children.filter(Boolean))
+  return node
+}
+let toastTimer
+function toast(text, bad = false) {
+  $('#toast').textContent = text
+  $('#toast').className = `toast show${bad ? ' bad' : ''}`
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { $('#toast').className = 'toast' }, bad ? 7000 : 3500)
+}
+async function busy(button, label, job) {
+  const before = button.textContent
+  button.disabled = true
+  button.textContent = label
+  try { return await job() } catch (e) { toast(e.message, true) } finally { button.disabled = false; button.textContent = before }
+}
+
+const STATUS = { waiting: 'Wartet', download: 'Lädt von Twitch', upload: 'Lädt zu YouTube hoch', done: 'Fertig', failed: 'Fehlgeschlagen', canceled: 'Abgebrochen' }
+const RUNNING = ['waiting', 'download', 'upload']
+const when = iso => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const length = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} Std.`
+const hint = textContent => el('p', { className: 'hint', textContent })
+
+let state, vods = null, timer
+
+const show = id => { for (const x of ['setup', 'login', 'app']) $('#' + x).hidden = x !== id }
+
+const options = selected => state.channels.map(c => el('option', { value: c.id, textContent: c.title + (c.broken ? ' (muss neu verbunden werden)' : ''), disabled: c.broken, selected: c.id === selected }))
+const line = (title, sub, action, warn) => el('div', { className: 'line-up' }, el('span', {}, el('strong', { textContent: title }), el('small', { textContent: sub, className: warn ? 'warn' : '' })), action)
+const button = (textContent, onclick, className = 'btn line small') => el('button', { type: 'button', className, textContent, onclick })
+
+function draw() {
+  const { me, channels, target } = state
+  $('#me').textContent = me
+  $('#target-label').hidden = !channels.length
+  $('#target-hint').textContent = channels.length ? 'Beim Starten kannst du für ein einzelnes VOD auch einen anderen Kanal wählen.' : 'Verbinde unten den ersten YouTube-Kanal.'
+  $('#target').replaceChildren(...(channels.some(c => c.id === target) ? [] : [el('option', { value: '', textContent: 'Bitte wählen', disabled: true, selected: true })]), ...options(target))
+
+  $('#channels').replaceChildren(...channels.map(c => el('div', { className: 'card' }, line(c.title, c.broken ? 'Zugriff abgelaufen, bitte neu verbinden' : 'Verbunden', button('Trennen', () => disconnect(c), 'link danger'), c.broken))))
+
+  $('#jobs-box').hidden = !state.jobs.length
+  $('#jobs').replaceChildren(...state.jobs.map(job => {
+    const running = RUNNING.includes(job.status), percent = Math.round(job.progress * 100)
+    const status = STATUS[job.status] + (['download', 'upload'].includes(job.status) ? ` · ${percent} %` : '')
+    return el('div', { className: 'card' },
+      line(job.title, `→ ${job.channelTitle} · ${when(job.at)}`, running && button('Abbrechen', async e => { await busy(e.target, 'Bricht ab …', () => api('cancel', job.id)); load() }, 'link danger')),
+      el('small', { textContent: job.error ? `${status}: ${job.error}` : status, className: job.status === 'failed' ? 'warn' : '' }),
+      running && job.status !== 'waiting' && el('progress', { max: 100, value: percent, ariaLabel: status }),
+      job.videoId && button('Auf YouTube ansehen', () => window.shinq.open(`https://youtu.be/${job.videoId}`), 'link'))
+  }))
+  drawVods()
+}
+
+function drawVods() {
+  if (!vods) return
+  $('#vods').replaceChildren(...(vods.length ? vods.map(v => {
+    const done = [...new Set(state.jobs.filter(j => j.vod === v.id && j.status === 'done').map(j => j.channelTitle))]
+    const sub = [when(v.date), length(v.seconds), v.running && 'Stream läuft noch', done.length && `schon auf ${done.join(', ')}`].filter(Boolean).join(' · ')
+    const start = button('Exportieren', () => openStart(v))
+    start.disabled = v.running || !state.channels.some(c => !c.broken)
+    return el('div', { className: 'card' }, line(v.title, sub, start))
+  }) : [hint('Keine VODs gefunden.')]))
+}
+
+function openStart(vod) {
+  const form = $('#start form')
+  form.dataset.vod = vod.id
+  form.elements.title.value = vod.title.replace(/[<>]/g, '').slice(0, 100)
+  form.channel.replaceChildren(...options(state.target))
+  $('#start-error').textContent = ''
+  $('#start').showModal()
+}
+
+async function disconnect(channel) {
+  $('#confirm-text').textContent = `Laufende Exporte auf „${channel.title}“ brechen ab. Schon hochgeladene Videos bleiben.`
+  const box = $('#confirm')
+  box.returnValue = 'no'
+  box.showModal()
+  await new Promise(done => box.addEventListener('close', done, { once: true }))
+  if (box.returnValue !== 'yes') return
+  await api('disconnect', channel.id).catch(e => toast(e.message, true))
+  load()
+}
+
+let editing = false // Einrichtung ist offen
+function openSetup() {
+  editing = true
+  for (const [key, value] of Object.entries(state.config)) $('#setup-form').elements[key].value = value
+  $('#setup-error').textContent = ''
+  $('#setup-close').hidden = !state.ready
+  show('setup')
+}
+let turn = 0
+async function load() {
+  clearTimeout(timer)
+  const mine = ++turn
+  const next = await api('state')
+  if (mine !== turn) return // ein neuerer Aufruf ist schon unterwegs
+  const changed = !same(next, state), entered = next.me && !state?.me
+  state = next
+  if (!state.ready && !editing) openSetup()
+  if (!editing) {
+    show(state.me ? 'app' : 'login')
+    if ($('#login-cancel').hidden) $('#login-hint').textContent = `VODs von ${state.twitchChannel} zu YouTube exportieren. Nur für Mods.`
+    // Nicht neu zeichnen, während jemand den Kanal auswählt
+    if (state.me && changed && document.activeElement !== $('#target')) draw()
+  }
+  if (!state.me) vods = null
+  else if (entered) loadVods()
+  timer = setTimeout(load, state.jobs.some(j => RUNNING.includes(j.status)) ? 1000 : 10000)
+}
+
+async function loadVods() {
+  try { vods = await api('vods'); drawVods() } catch (e) { vods = null; $('#vods').replaceChildren(hint(e.message)) }
+}
+
+for (const b of $$('[data-open]')) b.addEventListener('click', () => window.shinq.open(b.dataset.open))
+for (const b of $$('[data-setup]')) b.addEventListener('click', openSetup)
+$('#setup-close').addEventListener('click', () => { editing = false; load() })
+$('#setup-form').addEventListener('submit', async e => {
+  e.preventDefault()
+  try {
+    await api('setup', Object.fromEntries(new FormData(e.target)))
+    editing = false
+    state = null // anderer Kanal: alles neu laden
+    load()
+  } catch (err) { $('#setup-error').textContent = err.message }
+})
+$('#login-start').addEventListener('click', async e => {
+  $('#login-error').textContent = ''
+  e.target.hidden = true
+  $('#login-cancel').hidden = false
+  $('#login-hint').textContent = 'Bestätige die Anmeldung jetzt im Browser.'
+  try { await api('loginTwitch') } catch (err) { $('#login-error').textContent = err.message }
+  e.target.hidden = false
+  $('#login-cancel').hidden = true
+  load()
+})
+$('#connect').addEventListener('click', async e => {
+  $('#connect-cancel').hidden = false
+  await busy(e.target, 'Warte auf den Browser …', async () => { toast(`„${await api('connectYoutube')}“ ist verbunden`) })
+  $('#connect-cancel').hidden = true
+  load()
+})
+for (const id of ['#login-cancel', '#connect-cancel']) $(id).addEventListener('click', () => api('cancelLogin'))
+$('#logout').addEventListener('click', async () => { await api('logout').catch(e => toast(e.message, true)); load() })
+$('#reload').addEventListener('click', e => busy(e.target, 'Lädt …', loadVods))
+$('#target').addEventListener('change', async e => {
+  const name = e.target.selectedOptions[0].textContent
+  try { await api('target', e.target.value); toast(`Neue Exporte gehen auf ${name}`) } catch (err) { toast(err.message, true) }
+  e.target.blur()
+  if (state) state.target = null // erzwingt neues Zeichnen
+  load()
+})
+$('#start-close').addEventListener('click', () => $('#start').close())
+$('#start form').addEventListener('submit', async e => {
+  e.preventDefault()
+  const form = e.target, submit = $('.hot', form)
+  submit.disabled = true
+  try {
+    await api('start', { vod: form.dataset.vod, title: form.elements.title.value, channel: form.channel.value, privacy: form.privacy.value })
+    $('#start').close()
+    toast('Export gestartet')
+    load()
+  } catch (err) { $('#start-error').textContent = err.message } finally { submit.disabled = false }
+})
+
+load()

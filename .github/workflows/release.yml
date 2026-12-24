@@ -113,7 +113,7 @@ jobs:
           pkill -u mod || true; sleep 2
           # Im Container gibt es kein FUSE, deshalb entpackt sich das AppImage hier selbst
           runuser -u mod -- env HOME=/home/mod APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dbus-run-session node test/update-echt.mjs /home/mod/test/alt/shinq-Export.AppImage neu/shinq-Export.AppImage shinq-Export.AppImage --no-sandbox
-          cmp alt/shinq-Export.AppImage neu/shinq-Export.AppImage
+          test "$(sha256sum < alt/shinq-Export.AppImage)" = "$(sha256sum < neu/shinq-Export.AppImage)"
 
   release:
     needs: [windows, linux, arch]

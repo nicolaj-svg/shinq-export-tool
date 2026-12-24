@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <title>shinq Export</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -12,7 +12,7 @@
   <button class="link start" id="update-page" data-open="https://github.com/nicolaj-svg/shinq-export-tool/releases/latest" type="button" hidden>Von Hand herunterladen</button>
 </aside>
 <main id="setup" class="panels" hidden>
-  <h1 class="mark">shinq</h1>
+  <h1 class="mark"><img src="icon.svg" alt="" class="logo">shinq</h1>
   <div id="setup-start" class="stack">
     <h2>Einladung</h2>
     <form id="join" class="stack">
@@ -57,7 +57,7 @@
 
 <main id="login" class="login" hidden>
   <div class="stack">
-    <h1 class="mark">shinq</h1>
+    <h1 class="mark"><img src="icon.svg" alt="" class="logo">shinq</h1>
     <p class="hint" id="login-hint"></p>
     <button class="btn hot" id="login-start" type="button">Mit Twitch anmelden</button>
     <button class="btn line" id="login-cancel" type="button" hidden>Abbrechen</button>
@@ -67,7 +67,7 @@
 </main>
 
 <div id="app" hidden>
-  <header class="top"><span class="mark">shinq</span><span><small id="me"></small><button class="link" id="invite" type="button">Mods einladen</button><button class="link" data-setup type="button">Einrichtung</button><button class="link" id="logout" type="button">Abmelden</button></span></header>
+  <header class="top"><span class="mark"><img src="icon.svg" alt="" class="logo">shinq</span><span><small id="me"></small><button class="link" id="invite" type="button">Mods einladen</button><button class="link" data-setup type="button">Einrichtung</button><button class="link" id="logout" type="button">Abmelden</button></span></header>
   <main class="panels">
     <h2>Zielkanal</h2>
     <p class="hint" id="target-hint"></p>

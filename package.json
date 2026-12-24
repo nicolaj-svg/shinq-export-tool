@@ -1,7 +1,7 @@
 {
   "name": "shinq-export",
   "productName": "shinq Export",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "private": true,
   "description": "Twitch-VODs zu YouTube exportieren",
   "author": "shinq",
@@ -26,7 +26,8 @@
       "app.js",
       "style.css",
       "archivo.woff2",
-      "icon.png"
+      "icon.png",
+      "icon.svg"
     ],
     "electronLanguages": [
       "de",

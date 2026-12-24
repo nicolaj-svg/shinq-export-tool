@@ -74,3 +74,5 @@ dialog::backdrop { background: #04070fb8; }
 code { font: 700 18px/1.4 ui-monospace, Consolas, monospace; user-select: all; }
 #update { padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
 #update small { overflow-wrap: anywhere; user-select: text; }
+.mark { display: flex; align-items: center; gap: 0.35em; }
+.logo { width: 1.25em; height: 1.25em; }

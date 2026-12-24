@@ -69,3 +69,5 @@ dialog::backdrop { background: #04070fb8; }
 .steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-radius: 14px; background: var(--card); counter-increment: step; }
 .steps li::before { content: counter(step); font-weight: 800; color: var(--green); }
 @media (max-width: 560px) { .steps .btn { grid-column: 2; justify-self: start; } }
+.done { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.done .link { min-height: 32px; padding: 0; color: var(--green); text-align: left; }

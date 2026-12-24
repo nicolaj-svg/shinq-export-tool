@@ -32,7 +32,7 @@ const when = iso => new Date(iso).toLocaleString('de-DE', { day: '2-digit', mont
 const length = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} Std.`
 const hint = textContent => el('p', { className: 'hint', textContent })
 
-let state, vods = null, timer
+let state, vods = null, unchecked = [], timer
 
 const show = id => { for (const x of ['setup', 'login', 'app']) $('#' + x).hidden = x !== id }
 
@@ -64,12 +64,17 @@ function draw() {
 
 function drawVods() {
   if (!vods) return
+  $('#unchecked').hidden = !unchecked.length
+  $('#unchecked').textContent = `Bei ${unchecked.join(', ')} ließ sich gerade nicht prüfen, was schon hochgeladen ist.`
   $('#vods').replaceChildren(...(vods.length ? vods.map(v => {
-    const done = [...new Set(state.jobs.filter(j => j.vod === v.id && j.status === 'done').map(j => j.channelTitle))]
-    const sub = [when(v.date), length(v.seconds), v.running && 'Stream läuft noch', done.length && `schon auf ${done.join(', ')}`].filter(Boolean).join(' · ')
-    const start = button('Exportieren', () => openStart(v))
+    // Von YouTube gemeldet, dazu eben erst fertig gewordene Exporte von diesem PC
+    const done = new Map(state.jobs.filter(j => j.vod === v.id && j.status === 'done').map(j => [j.channelTitle, j.videoId]))
+    for (const u of v.uploaded) done.set(u.channel, u.video)
+    const sub = [when(v.date), length(v.seconds), v.running && 'Stream läuft noch'].filter(Boolean).join(' · ')
+    const start = button(done.size ? 'Nochmal' : 'Exportieren', () => openStart(v), done.size ? 'link' : 'btn line small')
     start.disabled = v.running || !state.channels.some(c => !c.broken)
-    return el('div', { className: 'card' }, line(v.title, sub, start))
+    return el('div', { className: 'card' }, line(v.title, sub, start),
+      done.size > 0 && el('div', { className: 'done' }, ...[...done].map(([channel, video]) => button(`✓ Auf YouTube: ${channel}`, () => window.shinq.open(`https://youtu.be/${video}`), 'link'))))
   }) : [hint('Keine VODs gefunden.')]))
 }
 
@@ -100,11 +105,12 @@ function openSetup() {
   form.elements.twitchChannel.value = state.config.twitchChannel
   form.elements.twitchClientId.value = state.config.twitchClientId
   for (const b of $$('[data-setup-close]')) b.hidden = !state.ready
-  setupStep('twitch')
+  setupStep(state.ready ? 'twitch' : 'start')
   show('setup')
 }
 function setupStep(name) {
   $('#setup-error').textContent = ''
+  $('#setup-start').hidden = name !== 'start'
   $('#setup-twitch').hidden = name !== 'twitch'
   $('#setup-google').hidden = name !== 'google'
   scrollTo(0, 0)
@@ -115,7 +121,7 @@ async function load() {
   const mine = ++turn
   const next = await api('state')
   if (mine !== turn) return // ein neuerer Aufruf ist schon unterwegs
-  const changed = !same(next, state), entered = next.me && !state?.me
+  const changed = !same(next, state), entered = next.me && (!state?.me || !same(next.channels, state.channels))
   state = next
   if (!state.ready && !editing) openSetup()
   if (!editing) {
@@ -130,13 +136,32 @@ async function load() {
 }
 
 async function loadVods() {
-  try { vods = await api('vods'); drawVods() } catch (e) { vods = null; $('#vods').replaceChildren(hint(e.message)) }
+  try { ({ vods, unchecked } = await api('vods')); drawVods() } catch (e) { vods = null; $('#vods').replaceChildren(hint(e.message)) }
 }
 
 for (const b of $$('[data-open]')) b.addEventListener('click', () => window.shinq.open(b.dataset.open))
 for (const b of $$('[data-setup]')) b.addEventListener('click', openSetup)
 for (const b of $$('[data-copy]')) b.addEventListener('click', async () => { await window.shinq.copy(b.dataset.copy); toast('Kopiert') })
 for (const b of $$('[data-setup-close]')) b.addEventListener('click', () => { editing = false; load() })
+$('#setup-own').addEventListener('click', () => setupStep('twitch'))
+$('#join').addEventListener('submit', async e => {
+  e.preventDefault()
+  $('#join-error').textContent = ''
+  try {
+    await api('join', e.target.elements.code.value)
+    e.target.reset()
+    editing = false
+    state = null
+    load()
+  } catch (err) { $('#join-error').textContent = err.message }
+})
+$('#invite').addEventListener('click', async () => {
+  try {
+    const code = await api('invite')
+    await window.shinq.copy(`Hier ist das Programm für den VOD-Export von ${state.twitchChannel}:\nhttps://github.com/nicolaj-svg/shinq-export-tool/releases/latest\n\nWindows: shinq-Export.exe, Arch Linux: shinq-Export-arch.pkg.tar.xz, anderes Linux: shinq-Export.AppImage\n\nStarte es und füg diese ganze Nachricht dort ein. Bitte nicht weitergeben.\n${code}`)
+    toast('Einladung kopiert. Schick sie den Mods einfach als Nachricht.')
+  } catch (e) { toast(e.message, true) }
+})
 $('#setup-back').addEventListener('click', () => setupStep('twitch'))
 async function finishSetup(google) {
   await api('setup', { ...Object.fromEntries(new FormData($('#setup-twitch'))), ...google })
@@ -192,3 +217,7 @@ $('#start form').addEventListener('submit', async e => {
 })
 
 load()
+window.shinq.update().then(version => {
+  $('#update').hidden = !version
+  $('#update-text').textContent = `Version ${version} ist da`
+})

@@ -9,7 +9,17 @@
 <body>
 <main id="setup" class="panels" hidden>
   <h1 class="mark">shinq</h1>
-  <form id="setup-twitch" class="stack">
+  <div id="setup-start" class="stack">
+    <h2>Willkommen</h2>
+    <form id="join" class="stack">
+      <label>Nachricht vom Streamer hier einfügen<textarea name="code" rows="4" spellcheck="false" required></textarea></label>
+      <p class="error" id="join-error" role="alert"></p>
+      <button class="btn hot" type="submit">Loslegen</button>
+    </form>
+    <p class="hint">Du bist der Streamer und richtest alles zum ersten Mal ein?</p>
+    <div class="row"><button class="btn line" id="setup-own" type="button">Selbst einrichten</button><button class="link" data-setup-close type="button">Abbrechen</button></div>
+  </div>
+  <form id="setup-twitch" class="stack" hidden>
     <p class="hint">Einrichtung, Schritt 1 von 2</p>
     <h2>Twitch</h2>
     <label>Dein Twitch-Kanal<input name="twitchChannel" autocomplete="off" spellcheck="false" required></label>
@@ -30,6 +40,7 @@
       <li><span>Leg ein Projekt an. Achte danach darauf, dass es oben auf der Google-Seite ausgewählt ist.</span><button class="btn line small" data-open="https://console.cloud.google.com/projectcreate" type="button">Projekt anlegen</button></li>
       <li><span>Klick auf <b>Aktivieren</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/apis/library/youtube.googleapis.com" type="button">YouTube öffnen</button></li>
       <li><span>Klick auf <b>Jetzt starten</b>, trag Name und E-Mail ein und wähl <b>Extern</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/overview" type="button">App anlegen</button></li>
+      <li><span>Trag eine Startseite und einen Datenschutz-Link ein, zum Beispiel shinq.de und shinq.de/datenschutz. Lad kein Logo hoch. Speichern.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/branding" type="button">Branding öffnen</button></li>
       <li><span>Klick auf <b>App veröffentlichen</b>. Sonst musst du die Kanäle jede Woche neu verbinden.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/audience" type="button">Zielgruppe öffnen</button></li>
       <li><span>Wähl den Typ <b>Desktop-App</b>, klick auf <b>Erstellen</b> und dann auf <b>JSON herunterladen</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/clients/create" type="button">Client erstellen</button></li>
     </ol>
@@ -50,8 +61,9 @@
 </main>
 
 <div id="app" hidden>
-  <header class="top"><span class="mark">shinq</span><span><small id="me"></small><button class="link" data-setup type="button">Einrichtung</button><button class="link" id="logout" type="button">Abmelden</button></span></header>
+  <header class="top"><span class="mark">shinq</span><span><small id="me"></small><button class="link" id="invite" type="button">Mods einladen</button><button class="link" data-setup type="button">Einrichtung</button><button class="link" id="logout" type="button">Abmelden</button></span></header>
   <main class="panels">
+    <div id="update" class="card" hidden><div class="line-up"><span><strong id="update-text"></strong><small>Deine Anmeldungen und Kanäle bleiben erhalten.</small></span><button class="btn line small" data-open="https://github.com/nicolaj-svg/shinq-export-tool/releases/latest" type="button">Herunterladen</button></div></div>
     <h2>Zielkanal</h2>
     <p class="hint" id="target-hint"></p>
     <label id="target-label">Neue Exporte gehen auf<select id="target"></select></label>
@@ -64,6 +76,7 @@
     <div id="jobs-box" class="stack" hidden><h2>Exporte</h2><div id="jobs" class="items"></div></div>
 
     <div class="line-up"><h2>VODs</h2><button class="link" id="reload" type="button">Neu laden</button></div>
+    <p class="hint" id="unchecked" hidden></p>
     <div id="vods" class="items"><p class="hint">VODs werden geladen …</p></div>
 
   </main>

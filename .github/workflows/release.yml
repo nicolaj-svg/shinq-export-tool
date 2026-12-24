@@ -1,4 +1,4 @@
-# Baut die .exe unter Windows. Eine neue Version in package.json wird zum Release.
+# Baut für Windows und Linux und startet beides, Linux in einem echten Arch. Eine neue Version in package.json wird zum Release.
 name: Release
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 concurrency: release
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -40,15 +40,77 @@ jobs:
           Start-Sleep 5
           if (-not (Get-Process 'shinq Export' -ErrorAction SilentlyContinue)) { throw 'Das Programm hat sich wieder beendet' }
           Get-Process 'shinq Export', 'shinq-Export' -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v6
+        with: { name: windows, path: dist/shinq-Export.exe, compression-level: 0, retention-days: 1, if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:linux
+      - uses: actions/upload-artifact@v6
+        with: { name: linux, path: "dist/shinq-Export*.*", compression-level: 0, retention-days: 1, if-no-files-found: error }
+
+  arch:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: linux }
+      - name: Paket mit pacman installieren
+        run: |
+          pacman -Syu --noconfirm --needed xorg-server-xvfb xdotool dbus
+          pacman -U --noconfirm shinq-Export-arch.pkg.tar.xz
+          useradd -m mod
+          chmod 755 shinq-Export.AppImage && mv shinq-Export.AppImage /home/mod/ && chown mod /home/mod/shinq-Export.AppImage
+      - name: yt-dlp und ffmpeg starten
+        run: |
+          tools=$(dirname "$(pacman -Qlq shinq-export | grep '/tools/ffmpeg$')")
+          "$tools/yt-dlp" --version
+          "$tools/ffmpeg" -hide_banner -version | head -1
+      - name: Programm starten
+        shell: bash
+        run: |
+          cat > /tmp/start.sh <<'X'
+          "$@" --no-sandbox > /tmp/log 2>&1 & pid=$!
+          for i in $(seq 40); do
+            sleep 1
+            if xdotool search --name '^shinq Export$' > /dev/null 2>&1; then
+              sleep 3
+              kill -0 $pid && echo "Fenster ist da nach $i Sekunden: $1" && kill $pid && exit 0
+            fi
+          done
+          echo "Kein Fenster: $1"; cat /tmp/log; exit 1
+          X
+          chmod 755 /tmp/start.sh
+          # Im Container gibt es kein FUSE, deshalb entpackt sich das AppImage hier selbst
+          runuser -u mod -- env HOME=/home/mod xvfb-run -a dbus-run-session bash /tmp/start.sh shinq-export
+          rm -f /tmp/log
+          runuser -u mod -- env HOME=/home/mod APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dbus-run-session bash /tmp/start.sh /home/mod/shinq-Export.AppImage
+
+  release:
+    needs: [windows, linux, arch]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with: { path: fertig, merge-multiple: true }
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
-          # Als Variable, weil PowerShell auch „ und “ als Anführungszeichen liest
-          NOTES: 'Windows-Programm, läuft ohne Installation. Windows warnt beim ersten Start: „Weitere Informationen“, dann „Trotzdem ausführen“.'
         run: |
-          $tag = 'v' + (Get-Content package.json | ConvertFrom-Json).version
-          $known = gh release list --limit 100 --json tagName --jq '.[].tagName'
-          if ($LASTEXITCODE) { exit 1 }
-          if ($known -contains $tag) { "$tag gibt es schon, kein neues Release"; exit 0 }
-          gh release create $tag dist/shinq-Export.exe --target $env:GITHUB_SHA --title "shinq Export $tag" --notes $env:NOTES
-          exit $LASTEXITCODE
+          tag=v$(jq -r .version package.json)
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qx "$tag"; then echo "$tag gibt es schon, kein neues Release"; exit 0; fi
+          gh release create "$tag" fertig/shinq-Export.exe fertig/shinq-Export-arch.pkg.tar.xz fertig/shinq-Export.AppImage --target "$GITHUB_SHA" --title "shinq Export $tag" --notes 'Windows: `shinq-Export.exe` · Arch Linux: `sudo pacman -U shinq-Export-arch.pkg.tar.xz` · anderes Linux: `shinq-Export.AppImage`
+
+          Zum Aktualisieren einfach die alte Datei ersetzen. Einrichtung, Anmeldungen und Kanäle bleiben erhalten.'

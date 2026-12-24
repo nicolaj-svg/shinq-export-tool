@@ -1,7 +1,7 @@
 {
   "name": "shinq-export",
   "productName": "shinq Export",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Twitch-VODs zu YouTube exportieren",
   "author": "shinq",
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.mjs\"",
-    "build": "node tools.mjs && electron-builder --win portable --x64 --publish never"
+    "build": "node tools.mjs win32 && electron-builder --win portable --x64 --publish never",
+    "build:linux": "node tools.mjs linux && electron-builder --linux pacman AppImage --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -24,7 +25,8 @@
       "index.html",
       "app.js",
       "style.css",
-      "archivo.woff2"
+      "archivo.woff2",
+      "icon.png"
     ],
     "electronLanguages": [
       "de",
@@ -42,6 +44,33 @@
         "from": "tools",
         "to": "tools"
       }
-    ]
-  }
+    ],
+    "linux": {
+      "icon": "icon.png",
+      "executableName": "shinq-export",
+      "category": "AudioVideo",
+      "maintainer": "shinq <noreply@users.noreply.github.com>",
+      "synopsis": "Twitch-VODs zu YouTube exportieren"
+    },
+    "pacman": {
+      "artifactName": "shinq-Export-arch.pkg.tar.xz",
+      "depends": [
+        "gtk3",
+        "nss",
+        "alsa-lib",
+        "libnotify",
+        "libxss",
+        "libxtst",
+        "libsecret",
+        "xdg-utils"
+      ]
+    },
+    "appImage": {
+      "artifactName": "shinq-Export.AppImage"
+    },
+    "toolsets": {
+      "appimage": "1.0.3"
+    }
+  },
+  "homepage": "https://github.com/nicolaj-svg/shinq-export-tool"
 }

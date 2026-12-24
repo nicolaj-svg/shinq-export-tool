@@ -14,11 +14,12 @@ const { seconds } = await import('../lib/twitch.mjs')
 
 let mock, core, folder, picked = ''
 const wait = ms => new Promise(r => setTimeout(r, ms))
-const start = () => openCore({
+const start = (over = {}) => openCore({
   folder, configFile: join(folder, 'shinq-Export.json'), lock: s => Buffer.from(s).toString('hex'), unlock: s => Buffer.from(s, 'hex').toString(),
   openLink: async url => { fetch(url.replace('https://', mock.origin + '/')).catch(() => {}) },
   pickFile: async () => picked,
   ytdlp: async () => ({ program: process.execPath, args: [fileURLToPath(new URL('fake-ytdlp.mjs', import.meta.url))] }),
+  ...over,
 })
 const state = async () => (await core.call('state')).data
 async function until(check) {
@@ -76,7 +77,7 @@ test('ungültige Exporte', async () => {
   for (const over of [{ vod: '99' }, { vod: '../x' }, { privacy: 'x' }, { channel: 'x' }, { title: ' ' }]) assert.ok((await run(over)).error)
   mock.live = true
   assert.match((await run({ vod: '22' })).error, /läuft noch/)
-  assert.deepEqual((await core.call('vods')).data.map(v => v.running), [true, false])
+  assert.deepEqual((await core.call('vods')).data.vods.map(v => v.running), [true, false])
   mock.live = false
 })
 test('wer kein Mod mehr ist, kann nichts mehr starten', async () => {
@@ -93,11 +94,44 @@ test('Export läuft durch, auch wenn die Leitung abbricht', async () => {
   const [up] = mock.uploads
   assert.equal(up.data.length, 40e6)
   assert.ok(up.data.every(b => b === 7))
+  assert.deepEqual(up.meta.snippet.tags, ['twitch-vod-11'])
   assert.equal(up.meta.status.privacyStatus, 'unlisted')
   assert.match(up.meta.snippet.description, /20\.12\.2026/)
   for (let i = 0; i < 100 && core.busy(); i++) await wait(20)
   assert.equal(core.busy(), false)
   assert.ok(!(await readdir(folder)).includes('vods'), 'Datei ist wieder gelöscht')
+})
+test('Haken: schon auf YouTube, egal wer es hochgeladen hat', async () => {
+  const marks = async () => (await core.call('vods')).data.vods.map(v => v.uploaded.length)
+  const video = { id: 'v1', title: 'ganz anders', tags: [], at: '2026-12-21T00:00:00Z', duration: 'PT1H' }
+  mock.videos = [video]
+  assert.deepEqual(await marks(), [0, 0])
+  mock.videos = [{ ...video, tags: ['twitch-vod-22'] }]
+  const { data } = await core.call('vods')
+  assert.deepEqual(data.vods.map(v => v.uploaded), [[{ channel: 'Shinq VODs', video: 'v1' }, { channel: 'Zweitkanal', video: 'v1' }], []])
+  mock.videos = [{ ...video, duration: 'PT3H8M34S' }]
+  assert.deepEqual(await marks(), [2, 2], 'ohne Tag zählt die Länge')
+  mock.videos = [{ ...video, duration: 'PT3H8M34S', at: '2026-12-01T00:00:00Z' }]
+  assert.deepEqual(await marks(), [0, 0], 'älter als der Stream')
+  mock.broken = true
+  assert.deepEqual((await core.call('vods')).data.unchecked, ['Shinq VODs', 'Zweitkanal'], 'VODs kommen trotzdem')
+  mock.broken = false
+  mock.videos = []
+})
+test('Einladung statt Datei', async () => {
+  const code = (await core.call('invite')).data
+  const other = await start({ folder: await mkdtemp(join(tmpdir(), 'shinq-mod-')), configFile: join(await mkdtemp(join(tmpdir(), 'shinq-mod-')), 'c.json') })
+  assert.match((await other.call('join', 'Hallo')).error, /kein gültiger Code/)
+  assert.match((await other.call('join', 'shinq1-abc')).error, /kein gültiger Code/)
+  assert.equal((await other.call('join', `Hier ist das Programm:\n${code}\nViel Spaß`)).error, undefined)
+  assert.equal((await other.call('state')).data.config.googleClientId, SETUP.googleClientId)
+})
+test('Update: alte Einrichtung neben dem Programm wird übernommen', async () => {
+  const old = await mkdtemp(join(tmpdir(), 'shinq-alt-')), fresh = await mkdtemp(join(tmpdir(), 'shinq-neu-'))
+  await writeFile(join(old, 'c.json'), await readFile(join(folder, 'shinq-Export.json')))
+  const updated = await start({ folder: fresh, configFile: join(fresh, 'c.json'), oldConfigFile: join(old, 'c.json') })
+  assert.equal((await updated.call('state')).data.ready, true)
+  assert.match(await readFile(join(fresh, 'c.json'), 'utf8'), /shinqlive/)
 })
 test('Abbrechen', async () => {
   const { data: id } = await run({ vod: '22' })
@@ -116,7 +150,14 @@ test('nach dem Neustart ist alles noch da, Unterbrochenes gilt als Fehler', asyn
   assert.equal(s.me, 'Mia')
   assert.equal(s.target, 'UC_b')
   assert.equal(s.jobs[0].status, 'failed')
-  assert.equal((await core.call('vods')).data.length, 2)
+  assert.equal((await core.call('vods')).data.vods.length, 2)
+})
+test('kaputte Datei: die Sicherung springt ein', async () => {
+  await writeFile(join(folder, 'daten.json'), '{"halb')
+  core = await start()
+  assert.equal((await state()).me, 'Mia')
+  assert.equal((await state()).channels.length, 2)
+  assert.ok((await readdir(folder)).includes('daten.json.defekt'))
 })
 test('Kanal trennen', async () => {
   await core.call('disconnect', 'UC_b')

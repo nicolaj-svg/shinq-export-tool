@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto'
 
 const USERS = { shinqlive: { id: '1', display_name: 'ShinqLive' }, mia: { id: '2', display_name: 'Mia' }, fremd: { id: '3', display_name: 'Fremd' } }
 export async function startExportMock() {
-  const mock = { login: 'mia', mods: new Set(['2']), live: false, channel: { id: 'UC_a', title: 'Shinq VODs' }, uploads: [], drops: 0, revoked: false, scope: 'x/youtube.upload x/youtube.readonly' }
+  const mock = { login: 'mia', mods: new Set(['2']), live: false, channel: { id: 'UC_a', title: 'Shinq VODs' }, uploads: [], videos: [], broken: false, drops: 0, revoked: false, scope: 'x/youtube.upload x/youtube.readonly' }
   const tokens = {}, sessions = {}
   let challenge, pending = 0
   const server = createServer(async (req, res) => {
@@ -52,6 +52,13 @@ export async function startExportMock() {
       const all = [{ id: '22', user_id: '1', title: 'Horror <Nacht> mit Chat', stream_id: 's2' }, { id: '11', user_id: '1', title: 'Minecraft Comeback', stream_id: 's1' }, { id: '99', user_id: '3', title: 'Fremd', stream_id: 's9' }]
       return json({ data: all.filter(v => (q.get('id') ? v.id === q.get('id') : v.user_id === q.get('user_id'))).map(v => ({ ...v, created_at: '2026-12-20T18:00:00Z', duration: '3h8m33s' })) })
     }
+    if (path === 'www.googleapis.com/youtube/v3/channels' && q.get('part') === 'contentDetails') return mock.broken ? json({}, 500) : json({ items: [{ contentDetails: { relatedPlaylists: { uploads: 'UU' } } }] })
+    if (path === 'www.googleapis.com/youtube/v3/playlistItems') {
+      // Zwei Seiten, die eigentlichen Videos stehen erst auf der zweiten
+      if (!q.get('pageToken')) return json({ items: [{ contentDetails: { videoId: 'x' } }], nextPageToken: 'p' })
+      return json({ items: mock.videos.map(v => ({ contentDetails: { videoId: v.id } })) })
+    }
+    if (path === 'www.googleapis.com/youtube/v3/videos') return json({ items: mock.videos.filter(v => q.get('id').split(',').includes(v.id)).map(v => ({ id: v.id, snippet: { title: v.title, tags: v.tags, publishedAt: v.at }, contentDetails: { duration: v.duration } })) })
     if (path === 'www.googleapis.com/youtube/v3/channels') return json({ items: [{ id: mock.channel.id, snippet: { title: mock.channel.title } }] })
     if (path === 'www.googleapis.com/upload/youtube/v3/videos') {
       const id = randomBytes(4).toString('hex')

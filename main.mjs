@@ -1,7 +1,7 @@
 // Fenster und Zugriff auf Windows. Alles läuft auf diesem PC, das Programm spricht nur mit Twitch und Google.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, safeStorage, shell } from 'electron'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -21,14 +21,15 @@ const folder = app.getPath('userData')
 // yt-dlp liegt als Kopie im Datenordner, damit es sich vor jedem Export selbst aktualisieren kann.
 async function ytdlp() {
   if (!app.isPackaged && process.env.SHINQ_YTDLP) return { program: process.env.SHINQ_YTDLP }
-  const program = join(folder, 'yt-dlp.exe')
-  if (!await stat(program).catch(() => null)) { await mkdir(folder, { recursive: true }); await copyFile(join(TOOLS, 'yt-dlp.exe'), program) }
+  const ending = process.platform === 'win32' ? '.exe' : ''
+  const program = join(folder, 'yt-dlp' + ending)
+  if (!await stat(program).catch(() => null)) { await mkdir(folder, { recursive: true }); await copyFile(join(TOOLS, 'yt-dlp' + ending), program + '.neu'); await chmod(program + '.neu', 0o755); await rename(program + '.neu', program) }
   await promisify(execFile)(program, ['--ignore-config', '-U'], { timeout: 90000, windowsHide: true }).catch(e => console.error('yt-dlp-Update:', e.message))
-  return { program, ffmpeg: join(TOOLS, 'ffmpeg.exe') }
+  return { program, ffmpeg: join(TOOLS, 'ffmpeg' + ending) }
 }
 
 // Nur diese Seiten darf das Programm im Browser öffnen
-const ALLOWED = ['id.twitch.tv', 'www.twitch.tv', 'accounts.google.com', 'youtu.be', 'dev.twitch.tv', 'console.cloud.google.com']
+const ALLOWED = ['id.twitch.tv', 'www.twitch.tv', 'accounts.google.com', 'youtu.be', 'dev.twitch.tv', 'console.cloud.google.com', 'github.com']
 async function openLink(link) {
   const url = new URL(link)
   if (url.protocol !== 'https:' || !ALLOWED.includes(url.hostname)) throw new Error('Link nicht erlaubt: ' + url.hostname)
@@ -41,6 +42,16 @@ async function pickFile() {
   return file ? readFile(file, 'utf8') : ''
 }
 
+// Gibt es eine neuere Version? Solange das Repository privat ist, bekommt das Programm keine Antwort und schweigt.
+const REPO = 'nicolaj-svg/shinq-export-tool'
+async function newer() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: AbortSignal.timeout(10000) })
+    const latest = res.ok ? String((await res.json()).tag_name).replace(/^v/, '') : ''
+    return latest.localeCompare(app.getVersion(), 'en', { numeric: true }) > 0 ? latest : ''
+  } catch { return '' }
+}
+
 let win, core, blocker = null
 app.on('second-instance', () => { win?.restore(); win?.focus() })
 app.on('window-all-closed', () => app.quit())
@@ -48,12 +59,15 @@ app.on('window-all-closed', () => app.quit())
 app.whenReady().then(main).catch(e => { console.error(e); dialog.showErrorBox('shinq Export startet nicht', e.message); app.exit(1) })
 
 async function main() {
+  // Linux ohne Schlüsselbund (z. B. Arch mit Hyprland oder Sway): Anmeldungen trotzdem behalten, geschützt nur durch die Dateirechte
+  if (process.platform === 'linux' && !safeStorage.isEncryptionAvailable()) safeStorage.setUsePlainTextEncryption(true)
   const canLock = safeStorage.isEncryptionAvailable()
   core = await openCore({
     folder, openLink, ytdlp, pickFile,
-    // Die portable .exe entpackt sich in einen Temp-Ordner, die Einrichtung soll aber neben ihr liegen und mitwandern.
-    configFile: join(process.env.PORTABLE_EXECUTABLE_DIR || folder, 'shinq-Export.json'),
-    // Windows verschlüsselt die Anmeldungen für das Windows-Konto. Geht das nicht, gelten sie nur bis zum Schließen.
+    // Alles liegt im Datenordner des Benutzers, nichts neben dem Programm. Ein Update tauscht nur das Programm.
+    configFile: join(folder, 'shinq-Export.json'),
+    oldConfigFile: process.env.PORTABLE_EXECUTABLE_DIR ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'shinq-Export.json') : '',
+    // Das System verschlüsselt die Anmeldungen für das eigene Konto. Geht das nicht, gelten sie nur bis zum Schließen.
     lock: canLock ? value => safeStorage.encryptString(value).toString('base64') : null,
     unlock: canLock ? value => safeStorage.decryptString(Buffer.from(value, 'base64')) : null,
     // Der PC darf während eines Exports nicht einschlafen
@@ -68,11 +82,12 @@ async function main() {
     if (['loginTwitch', 'connectYoutube'].includes(name)) { win?.show(); win?.focus() }
     return result
   })
+  ipcMain.handle('update', newer)
   ipcMain.handle('copy', (_, text) => clipboard.writeText(String(text)))
   ipcMain.handle('open', (_, link) => openLink(link))
 
   win = new BrowserWindow({
-    width: 900, height: 820, minWidth: 420, minHeight: 480, backgroundColor: '#0b1120', title: 'shinq Export',
+    width: 900, height: 820, minWidth: 420, minHeight: 480, backgroundColor: '#0b1120', icon: process.platform === 'linux' ? join(HERE, 'icon.png') : undefined, title: 'shinq Export',
     webPreferences: { preload: join(HERE, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
   win.removeMenu()

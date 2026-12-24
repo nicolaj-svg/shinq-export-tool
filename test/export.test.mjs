@@ -12,11 +12,12 @@ const { openCore } = await import('../lib/core.mjs')
 const { setMock } = await import('../lib/oauth.mjs')
 const { seconds } = await import('../lib/twitch.mjs')
 
-let mock, core, folder
+let mock, core, folder, picked = ''
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const start = () => openCore({
   folder, configFile: join(folder, 'shinq-Export.json'), lock: s => Buffer.from(s).toString('hex'), unlock: s => Buffer.from(s, 'hex').toString(),
   openLink: async url => { fetch(url.replace('https://', mock.origin + '/')).catch(() => {}) },
+  pickFile: async () => picked,
   ytdlp: async () => ({ program: process.execPath, args: [fileURLToPath(new URL('fake-ytdlp.mjs', import.meta.url))] }),
 })
 const state = async () => (await core.call('state')).data
@@ -35,6 +36,15 @@ test('Einrichtung', async () => {
   assert.equal((await core.call('setup', SETUP)).error, undefined)
   assert.equal((await state()).ready, true)
   assert.equal(JSON.parse(await readFile(join(folder, 'shinq-Export.json'), 'utf8')).twitchChannel, 'shinqlive')
+})
+test('Datei von Google einlesen', async () => {
+  assert.equal((await core.call('googleFile')).data, null)
+  picked = 'kein json'
+  assert.match((await core.call('googleFile')).error, /nicht die Datei/)
+  picked = JSON.stringify({ web: { client_id: 'a', client_secret: 'b' } })
+  assert.match((await core.call('googleFile')).error, /Desktop-App/)
+  picked = JSON.stringify({ installed: { client_id: 'a', client_secret: 'b' } })
+  assert.deepEqual((await core.call('googleFile')).data, { googleClientId: 'a', googleClientSecret: 'b' })
 })
 test('nur Mods und der Streamer kommen rein', async () => {
   assert.match((await core.call('vods')).error, /melde dich bei Twitch an/)

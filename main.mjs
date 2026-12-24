@@ -1,7 +1,7 @@
 // Fenster und Zugriff auf Windows. Alles läuft auf diesem PC, das Programm spricht nur mit Twitch und Google.
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, safeStorage, shell } from 'electron'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -35,6 +35,12 @@ async function openLink(link) {
   await shell.openExternal(url.href)
 }
 
+// Die Datei, die Google beim Anlegen des Clients zum Herunterladen anbietet
+async function pickFile() {
+  const { filePaths: [file] } = await dialog.showOpenDialog(win, { title: 'Datei von Google auswählen', defaultPath: app.getPath('downloads'), properties: ['openFile'], filters: [{ name: 'Datei von Google', extensions: ['json'] }] })
+  return file ? readFile(file, 'utf8') : ''
+}
+
 let win, core, blocker = null
 app.on('second-instance', () => { win?.restore(); win?.focus() })
 app.on('window-all-closed', () => app.quit())
@@ -44,7 +50,7 @@ app.whenReady().then(main).catch(e => { console.error(e); dialog.showErrorBox('s
 async function main() {
   const canLock = safeStorage.isEncryptionAvailable()
   core = await openCore({
-    folder, openLink, ytdlp,
+    folder, openLink, ytdlp, pickFile,
     // Die portable .exe entpackt sich in einen Temp-Ordner, die Einrichtung soll aber neben ihr liegen und mitwandern.
     configFile: join(process.env.PORTABLE_EXECUTABLE_DIR || folder, 'shinq-Export.json'),
     // Windows verschlüsselt die Anmeldungen für das Windows-Konto. Geht das nicht, gelten sie nur bis zum Schließen.
@@ -62,6 +68,7 @@ async function main() {
     if (['loginTwitch', 'connectYoutube'].includes(name)) { win?.show(); win?.focus() }
     return result
   })
+  ipcMain.handle('copy', (_, text) => clipboard.writeText(String(text)))
   ipcMain.handle('open', (_, link) => openLink(link))
 
   win = new BrowserWindow({

@@ -96,10 +96,18 @@ async function disconnect(channel) {
 let editing = false // Einrichtung ist offen
 function openSetup() {
   editing = true
-  for (const [key, value] of Object.entries(state.config)) $('#setup-form').elements[key].value = value
-  $('#setup-error').textContent = ''
-  $('#setup-close').hidden = !state.ready
+  const form = $('#setup-twitch')
+  form.elements.twitchChannel.value = state.config.twitchChannel
+  form.elements.twitchClientId.value = state.config.twitchClientId
+  for (const b of $$('[data-setup-close]')) b.hidden = !state.ready
+  setupStep('twitch')
   show('setup')
+}
+function setupStep(name) {
+  $('#setup-error').textContent = ''
+  $('#setup-twitch').hidden = name !== 'twitch'
+  $('#setup-google').hidden = name !== 'google'
+  scrollTo(0, 0)
 }
 let turn = 0
 async function load() {
@@ -127,14 +135,21 @@ async function loadVods() {
 
 for (const b of $$('[data-open]')) b.addEventListener('click', () => window.shinq.open(b.dataset.open))
 for (const b of $$('[data-setup]')) b.addEventListener('click', openSetup)
-$('#setup-close').addEventListener('click', () => { editing = false; load() })
-$('#setup-form').addEventListener('submit', async e => {
-  e.preventDefault()
+for (const b of $$('[data-copy]')) b.addEventListener('click', async () => { await window.shinq.copy(b.dataset.copy); toast('Kopiert') })
+for (const b of $$('[data-setup-close]')) b.addEventListener('click', () => { editing = false; load() })
+$('#setup-back').addEventListener('click', () => setupStep('twitch'))
+async function finishSetup(google) {
+  await api('setup', { ...Object.fromEntries(new FormData($('#setup-twitch'))), ...google })
+  editing = false
+  state = null // anderer Kanal: alles neu laden
+  load()
+}
+$('#setup-twitch').addEventListener('submit', e => { e.preventDefault(); setupStep('google') })
+$('#setup-file').addEventListener('click', async () => {
+  $('#setup-error').textContent = ''
   try {
-    await api('setup', Object.fromEntries(new FormData(e.target)))
-    editing = false
-    state = null // anderer Kanal: alles neu laden
-    load()
+    const google = await api('googleFile')
+    if (google) await finishSetup(google)
   } catch (err) { $('#setup-error').textContent = err.message }
 })
 $('#login-start').addEventListener('click', async e => {

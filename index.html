@@ -9,18 +9,33 @@
 <body>
 <main id="setup" class="panels" hidden>
   <h1 class="mark">shinq</h1>
-  <h2>Einrichtung</h2>
-  <p class="hint">Das macht einmal der Streamer. Die Angaben landen in „shinq-Export.json“ neben dem Programm. Schick den Mods beide Dateien zusammen, dann müssen sie hier nichts eintragen.</p>
-  <form id="setup-form" class="stack">
-    <label>Twitch-Kanal<input name="twitchChannel" autocomplete="off" spellcheck="false" required></label>
-    <label>Twitch Client-ID <small>App in der Twitch-Konsole anlegen, Client-Typ „Öffentlich“, OAuth Redirect URL „http://localhost“</small><input name="twitchClientId" autocomplete="off" spellcheck="false" required></label>
-    <button class="link start" data-open="https://dev.twitch.tv/console/apps" type="button">Twitch-Konsole öffnen</button>
-    <label>Google Client-ID <small>„YouTube Data API v3“ aktivieren, dann einen OAuth-Client vom Typ „Desktop-App“ anlegen</small><input name="googleClientId" autocomplete="off" spellcheck="false" required></label>
-    <label>Google Client-Secret<input name="googleClientSecret" autocomplete="off" spellcheck="false" required></label>
-    <button class="link start" data-open="https://console.cloud.google.com/apis/credentials" type="button">Google-Konsole öffnen</button>
-    <p class="error" id="setup-error" role="alert"></p>
-    <div class="row"><button class="btn hot" type="submit">Speichern</button><button class="link" id="setup-close" type="button" hidden>Abbrechen</button></div>
+  <form id="setup-twitch" class="stack">
+    <p class="hint">Einrichtung, Schritt 1 von 2</p>
+    <h2>Twitch</h2>
+    <label>Dein Twitch-Kanal<input name="twitchChannel" autocomplete="off" spellcheck="false" required></label>
+    <ol class="steps">
+      <li><span>Öffne die Twitch-Seite und melde dich an.</span><button class="btn line small" data-open="https://dev.twitch.tv/console/apps/create" type="button">Twitch öffnen</button></li>
+      <li><span>Denk dir einen Namen aus und füg bei „OAuth Redirect URL“ das hier ein: <b>http://localhost</b></span><button class="btn line small" data-copy="http://localhost" type="button">Kopieren</button></li>
+      <li><span>Kategorie <b>Application Integration</b>, Client-Typ <b>Öffentlich</b>, dann erstellen.</span></li>
+      <li><span>Klick bei deiner App auf <b>Verwalten</b> und kopier die <b>Client-ID</b>.</span></li>
+    </ol>
+    <label>Client-ID hier einfügen<input name="twitchClientId" autocomplete="off" spellcheck="false" pattern="\s*\w{10,60}\s*" title="Die Client-ID besteht nur aus Buchstaben und Zahlen" required></label>
+    <div class="row"><button class="btn hot" type="submit">Weiter zu Google</button><button class="link" data-setup-close type="button">Abbrechen</button></div>
   </form>
+  <div id="setup-google" class="stack" hidden>
+    <p class="hint">Einrichtung, Schritt 2 von 2</p>
+    <h2>Google</h2>
+    <p class="hint">Einmal für alle Kanäle. Nimm irgendeins deiner Google-Konten, die YouTube-Kanäle verbindest du erst danach.</p>
+    <ol class="steps">
+      <li><span>Leg ein Projekt an. Achte danach darauf, dass es oben auf der Google-Seite ausgewählt ist.</span><button class="btn line small" data-open="https://console.cloud.google.com/projectcreate" type="button">Projekt anlegen</button></li>
+      <li><span>Klick auf <b>Aktivieren</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/apis/library/youtube.googleapis.com" type="button">YouTube öffnen</button></li>
+      <li><span>Klick auf <b>Jetzt starten</b>, trag Name und E-Mail ein und wähl <b>Extern</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/overview" type="button">App anlegen</button></li>
+      <li><span>Klick auf <b>App veröffentlichen</b>. Sonst musst du die Kanäle jede Woche neu verbinden.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/audience" type="button">Zielgruppe öffnen</button></li>
+      <li><span>Wähl den Typ <b>Desktop-App</b>, klick auf <b>Erstellen</b> und dann auf <b>JSON herunterladen</b>.</span><button class="btn line small" data-open="https://console.cloud.google.com/auth/clients/create" type="button">Client erstellen</button></li>
+    </ol>
+    <p class="error" id="setup-error" role="alert"></p>
+    <div class="row"><button class="btn hot" id="setup-file" type="button">Heruntergeladene Datei auswählen</button><button class="link" id="setup-back" type="button">Zurück</button><button class="link" data-setup-close type="button">Abbrechen</button></div>
+  </div>
 </main>
 
 <main id="login" class="login" hidden>
@@ -42,7 +57,7 @@
     <label id="target-label">Neue Exporte gehen auf<select id="target"></select></label>
 
     <h2>YouTube-Kanäle</h2>
-    <p class="hint">Zum Verbinden meldet sich der Besitzer des Kanals auf diesem PC einmal bei Google an.</p>
+    <p class="hint">Du kannst mehrere verbinden, auch von verschiedenen Google-Konten. Klick für jeden Kanal einmal auf den Knopf und wähl bei Google das passende Konto. Warnt Google vor einer nicht überprüften App: „Erweitert“, dann „Weiter“.</p>
     <div id="channels" class="items"></div>
     <div class="row"><button class="btn line" id="connect" type="button">YouTube-Kanal verbinden</button><button class="link" id="connect-cancel" type="button" hidden>Abbrechen</button></div>
 

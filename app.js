@@ -87,13 +87,18 @@ function openStart(vod) {
   $('#start').showModal()
 }
 
-async function disconnect(channel) {
-  $('#confirm-text').textContent = `Laufende Exporte auf „${channel.title}“ brechen ab. Schon hochgeladene Videos bleiben.${channel.shared ? '' : ' Hast du den Kanal in einer Einladung verschickt, verlieren auch alle Mods den Zugang.'}`
+async function confirmed(title, text, yes) {
+  $('#confirm-title').textContent = title
+  $('#confirm-text').textContent = text
+  $('#confirm-yes').textContent = yes
   const box = $('#confirm')
   box.returnValue = 'no'
   box.showModal()
   await new Promise(done => box.addEventListener('close', done, { once: true }))
-  if (box.returnValue !== 'yes') return
+  return box.returnValue === 'yes'
+}
+async function disconnect(channel) {
+  if (!await confirmed('Kanal trennen?', `Laufende Exporte auf „${channel.title}“ brechen ab. Schon hochgeladene Videos bleiben.${channel.shared ? '' : ' Hast du den Kanal in einer Einladung verschickt, verlieren auch alle Mods den Zugang.'}`, 'Kanal trennen')) return
   await api('disconnect', channel.id).catch(e => toast(e.message, true))
   load()
 }
@@ -143,6 +148,17 @@ for (const b of $$('[data-open]')) b.addEventListener('click', () => window.shin
 for (const b of $$('[data-setup]')) b.addEventListener('click', openSetup)
 for (const b of $$('[data-copy]')) b.addEventListener('click', async () => { await window.shinq.copy(b.dataset.copy); toast('Kopiert') })
 for (const b of $$('[data-setup-close]')) b.addEventListener('click', () => { editing = false; load() })
+$('#reset').addEventListener('click', async () => {
+  if (!await confirmed('Alle Daten löschen?', 'Einrichtung, Twitch-Anmeldung, YouTube-Kanäle und die Liste der Exporte verschwinden von diesem PC. Laufende Exporte brechen ab. Danach brauchst du eine Einladung oder richtest alles neu ein. Deine Videos und die anderen Mods sind nicht betroffen.', 'Alles löschen')) return
+  try { await api('reset') } catch (e) { return toast(e.message, true) }
+  $('#join').reset()
+  $('#join-password').hidden = true
+  $('#setup-twitch').reset()
+  editing = false
+  state = vods = null
+  await load()
+  toast('Alles gelöscht')
+})
 $('#setup-own').addEventListener('click', () => setupStep('twitch'))
 $('#join').addEventListener('submit', async e => {
   e.preventDefault()
@@ -170,7 +186,7 @@ const copied = async (button, text) => {
   button.textContent = 'Kopiert ✓'
   setTimeout(() => { button.textContent = 'Kopieren' }, 2000)
 }
-$('#invite-message').addEventListener('click', e => copied(e.target, `Hier ist das Programm für den VOD-Export von ${state.twitchChannel}:\nhttps://github.com/nicolaj-svg/shinq-export-tool/releases/latest\n\nWindows: shinq-Export.exe, Arch Linux: shinq-Export-arch.pkg.tar.xz, anderes Linux: shinq-Export.AppImage\n\nStarte es und füg diese ganze Nachricht dort ein. Schon eingerichtet? Dann oben auf „Einrichtung“. Das Passwort bekommst du extra. Bitte nicht weitergeben.\n${invite.code}`))
+$('#invite-message').addEventListener('click', e => copied(e.target, `Hier ist das Programm für den VOD-Export von ${state.twitchChannel}:\nhttps://github.com/nicolaj-svg/shinq-export-tool/releases/latest\n\nWindows: shinq-Export-Setup.exe, Arch Linux: shinq-Export-arch.pkg.tar.xz, anderes Linux: shinq-Export.AppImage\n\nStarte es und füg diese ganze Nachricht dort ein. Schon eingerichtet? Dann oben auf „Einrichtung“. Das Passwort bekommst du extra. Bitte nicht weitergeben.\n${invite.code}`))
 $('#invite-copy').addEventListener('click', e => copied(e.target, invite.password))
 $('#join').elements.code.addEventListener('input', e => { $('#join-password').hidden = !e.target.value.includes('shinq2-') })
 $('#setup-back').addEventListener('click', () => setupStep('twitch'))
@@ -228,7 +244,21 @@ $('#start form').addEventListener('submit', async e => {
 })
 
 load()
-window.shinq.update().then(version => {
-  $('#update').hidden = !version
-  $('#update-text').textContent = `Version ${version} ist da`
+// Beim Start nach einer neuen Version sehen
+window.shinq.version().then(v => { $('#version').textContent = `Version ${v}` })
+window.shinq.update().then(update => {
+  $('#update').hidden = !update
+  if (update) $('#update-text').textContent = `Version ${update.version} ist da`
+})
+$('#update-now').addEventListener('click', async e => {
+  const note = $('#update-note')
+  e.target.disabled = true
+  note.className = ''
+  const ticker = setInterval(async () => { const p = await window.shinq.progress(); note.textContent = p < 1 ? `Lädt herunter … ${Math.round(p * 100)} %` : 'Wird installiert …' }, 300)
+  const problem = await window.shinq.install()
+  clearInterval(ticker)
+  note.textContent = problem || 'Startet neu …'
+  note.className = problem ? 'warn' : ''
+  e.target.disabled = !problem
+  $('#update-page').hidden = !problem
 })

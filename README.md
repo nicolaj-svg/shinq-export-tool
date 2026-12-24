@@ -5,7 +5,7 @@ Programm für Windows und Linux, mit dem Mods Twitch-VODs zu YouTube exportieren
 ## Installieren
 Unter „Releases“ herunterladen:
 
-- **Windows:** `shinq-Export.exe`, läuft ohne Installation. Sie ist nicht signiert, deshalb warnt Windows beim ersten Start: „Weitere Informationen“, dann „Trotzdem ausführen“.
+- **Windows:** `shinq-Export-Setup.exe` einmal starten. Es installiert sich ohne Administratorrechte und liegt danach im Startmenü. Es ist nicht signiert, deshalb warnt Windows beim ersten Mal: „Weitere Informationen“, dann „Trotzdem ausführen“.
 - **Arch Linux** (auch Manjaro, EndeavourOS, CachyOS):
   ```bash
   sudo pacman -U shinq-Export-arch.pkg.tar.xz
@@ -32,15 +32,17 @@ Einem Mod den Zugang nehmen: im [Google-Konto](https://myaccount.google.com/conn
 - Kanäle ohne bestätigte Telefonnummer dürfen nur 15 Minuten lange Videos hochladen.
 
 ## Updates
-Neue Datei herunterladen und die alte ersetzen, unter Arch wieder `pacman -U`. Einrichtung, Anmeldungen, Kanäle und die Liste der Exporte bleiben erhalten, sie liegen getrennt vom Programm unter `%APPDATA%\shinq Export` oder `~/.config/shinq Export`. Ist das Repository öffentlich, meldet das Programm neue Versionen selbst.
+Beim Start sieht das Programm auf GitHub nach einer neuen Version. „Jetzt aktualisieren“ lädt sie herunter, prüft die Prüfsumme, installiert sie und startet neu. Unter Arch fragt ein Fenster vorher nach dem Passwort, weil `pacman` Administratorrechte braucht (dafür muss ein Polkit-Agent laufen, sonst nennt das Programm den Befehl fürs Terminal). Von Hand geht es auch: neue Datei herunterladen und wieder installieren. Einrichtung, Anmeldungen, Kanäle und die Liste der Exporte bleiben erhalten, sie liegen getrennt vom Programm unter `%APPDATA%\shinq Export` oder `~/.config/shinq Export`.
 
 Die Anmeldungen verschlüsselt das System für das eigene Konto. Unter Linux ohne Schlüsselbund (GNOME Keyring, KWallet) schützen sie nur die Dateirechte.
+
+Zum Zurücksetzen: „Einrichtung“, dann „Alle Daten löschen“.
 
 ## Entwickeln
 ```bash
 npm install
 npm test
-npm run build        # Windows
+npm run build        # Windows-Installer
 npm run build:linux  # Arch-Paket und AppImage, braucht bsdtar
 ```
 

@@ -1,7 +1,7 @@
 {
   "name": "shinq-export",
   "productName": "shinq Export",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Twitch-VODs zu YouTube exportieren",
   "author": "shinq",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.mjs\"",
-    "build": "node tools.mjs win32 && electron-builder --win portable --x64 --publish never",
+    "build": "node tools.mjs win32 && electron-builder --win nsis --x64 --publish never",
     "build:linux": "node tools.mjs linux && electron-builder --linux pacman AppImage --x64 --publish never"
   },
   "devDependencies": {
@@ -34,9 +34,6 @@
     ],
     "win": {
       "icon": "icon.png"
-    },
-    "portable": {
-      "artifactName": "shinq-Export.exe"
     },
     "compression": "normal",
     "extraResources": [
@@ -70,7 +67,16 @@
     },
     "toolsets": {
       "appimage": "1.0.3"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "shinq-Export-Setup.exe",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "differentialPackage": false
     }
   },
-  "homepage": "https://github.com/nicolaj-svg/shinq-export-tool"
+  "homepage": "https://github.com/nicolaj-svg/shinq-export-tool",
+  "updateFeed": "https://api.github.com/repos/nicolaj-svg/shinq-export-tool/releases/latest"
 }

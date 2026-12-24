@@ -148,13 +148,6 @@ test('Einladung mit Kanälen und Passwort', async () => {
   const old = 'shinq1-' + Buffer.from(JSON.stringify(Object.values((await state()).config))).toString('base64url')
   assert.equal((await join2(old)).error, undefined)
 })
-test('Update: alte Einrichtung neben dem Programm wird übernommen', async () => {
-  const old = await mkdtemp(join(tmpdir(), 'shinq-alt-')), fresh = await mkdtemp(join(tmpdir(), 'shinq-neu-'))
-  await writeFile(join(old, 'c.json'), await readFile(join(folder, 'shinq-Export.json')))
-  const updated = await start({ folder: fresh, configFile: join(fresh, 'c.json'), oldConfigFile: join(old, 'c.json') })
-  assert.equal((await updated.call('state')).data.ready, true)
-  assert.match(await readFile(join(fresh, 'c.json'), 'utf8'), /shinqlive/)
-})
 test('zu wenig Platz auf der Festplatte', async () => {
   free = 1e9
   await run({ vod: '22' })
@@ -194,4 +187,13 @@ test('Kanal trennen', async () => {
   assert.equal(mock.revokes, 1)
   assert.equal((await state()).target, '')
   assert.deepEqual((await state()).channels.map(c => c.id), ['UC_a'])
+})
+test('Alle Daten löschen', async () => {
+  await core.call('reset')
+  await idle()
+  const gone = async () => { const s = await state(); assert.deepEqual([s.ready, s.me, s.channels, s.jobs, s.target], [false, '', [], [], '']) }
+  await gone()
+  assert.deepEqual(await readdir(folder), ['daten.json'])
+  core = await start()
+  await gone()
 })

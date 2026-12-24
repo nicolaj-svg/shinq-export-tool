@@ -27,21 +27,36 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           .\tools\ffmpeg.exe -hide_banner -version | Select-Object -First 1
           if ($LASTEXITCODE) { exit 1 }
-      - name: Fertige .exe starten
+      - name: Alte Version zum Testen bauen
+        run: npx electron-builder --win nsis --x64 --publish never "-c.extraMetadata.version=0.0.1" "-c.extraMetadata.updateFeed=http://127.0.0.1:8123/latest" "-c.directories.output=alt" "-c.compression=store"
+      - name: Installieren, aktualisieren, starten
         run: |
-          Start-Process .\dist\shinq-Export.exe
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep 2
-            $titles = @(Get-Process | Where-Object { $_.MainWindowTitle -like 'shinq Export*' } | ForEach-Object MainWindowTitle)
-            if ($titles -contains 'shinq Export startet nicht') { throw 'Das Programm meldet einen Fehler beim Start' }
-            if ($titles -contains 'shinq Export') { "Fenster ist da nach $(($i + 1) * 2) Sekunden"; break }
+          Start-Process .\alt\shinq-Export-Setup.exe '/S' -Wait
+          $app = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'shinq Export.exe' | Select-Object -First 1).FullName
+          if (-not $app) { throw 'Nicht installiert' }
+          node test/update-echt.mjs $app dist/shinq-Export-Setup.exe shinq-Export-Setup.exe
+          if ($LASTEXITCODE) { exit 1 }
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep 1
+            $now = if (Test-Path $app) { (Get-Item $app).VersionInfo.ProductVersion }
+            $window = Get-Process 'shinq Export' -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'shinq Export'
+            if ($now -like "$version*" -and $window) { break }
           }
-          if ($titles -notcontains 'shinq Export') { Get-Process | Where-Object Name -like '*shinq*' | Format-Table; throw 'Kein Fenster' }
-          Start-Sleep 5
-          if (-not (Get-Process 'shinq Export' -ErrorAction SilentlyContinue)) { throw 'Das Programm hat sich wieder beendet' }
-          Get-Process 'shinq Export', 'shinq-Export' -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($i -ge 90) { throw "Update nicht angekommen: $now" }
+          "Update auf $now installiert und neu gestartet nach $i Sekunden"
+          Get-Process 'shinq Export' | Stop-Process -Force
+          Start-Sleep 3
+          foreach ($run in 1..2) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            Start-Process $app
+            while (-not (Get-Process 'shinq Export' -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'shinq Export')) { if ($clock.Elapsed.TotalSeconds -gt 60) { throw 'Kein Fenster' }; Start-Sleep -Milliseconds 100 }
+            "Startzeit: $([math]::Round($clock.Elapsed.TotalSeconds, 1)) Sekunden"
+            Get-Process 'shinq Export' | Stop-Process -Force
+            Start-Sleep 2
+          }
       - uses: actions/upload-artifact@v6
-        with: { name: windows, path: dist/shinq-Export.exe, compression-level: 0, retention-days: 1, if-no-files-found: error }
+        with: { name: windows, path: dist/shinq-Export-Setup.exe, compression-level: 0, retention-days: 1, if-no-files-found: error }
 
   linux:
     runs-on: ubuntu-latest
@@ -56,6 +71,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:linux
+      - name: Alte Version zum Testen bauen
+        run: npx electron-builder --linux pacman AppImage --x64 --publish never -c.extraMetadata.version=0.0.1 -c.extraMetadata.updateFeed=http://127.0.0.1:8123/latest -c.directories.output=alt -c.compression=store
+      - uses: actions/upload-artifact@v6
+        with: { name: linux-alt, path: "alt/shinq-Export*.*", compression-level: 0, retention-days: 1, if-no-files-found: error }
       - uses: actions/upload-artifact@v6
         with: { name: linux, path: "dist/shinq-Export*.*", compression-level: 0, retention-days: 1, if-no-files-found: error }
 
@@ -65,38 +84,36 @@ jobs:
     container: archlinux:latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
-        with: { name: linux }
-      - name: Paket mit pacman installieren
+        with: { name: linux, path: neu }
+      - uses: actions/download-artifact@v7
+        with: { name: linux-alt, path: alt }
+      - name: Alte Version mit pacman installieren
         run: |
-          pacman -Syu --noconfirm --needed xorg-server-xvfb xdotool dbus
-          pacman -U --noconfirm shinq-Export-arch.pkg.tar.xz
+          pacman -Syu --noconfirm --needed xorg-server-xvfb dbus nodejs sudo
+          pacman -U --noconfirm alt/shinq-Export-arch.pkg.tar.xz
           useradd -m mod
-          chmod 755 shinq-Export.AppImage && mv shinq-Export.AppImage /home/mod/ && chown mod /home/mod/shinq-Export.AppImage
+          # Steht hier für das Passwortfenster von pkexec
+          rm -f /usr/bin/pkexec && printf '#!/bin/sh\nexec sudo "$@"\n' > /usr/bin/pkexec && chmod 755 /usr/bin/pkexec
+          echo 'mod ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/mod
+          cp -r . /home/mod/test && chmod 755 /home/mod/test/alt/*.AppImage && chown -R mod /home/mod/test
       - name: yt-dlp und ffmpeg starten
         run: |
           tools=$(dirname "$(pacman -Qlq shinq-export | grep '/tools/ffmpeg$')")
           "$tools/yt-dlp" --version
           "$tools/ffmpeg" -hide_banner -version | head -1
-      - name: Programm starten
+      - name: Beide Linux-Versionen starten und aktualisieren
         shell: bash
         run: |
-          cat > /tmp/start.sh <<'X'
-          "$@" --no-sandbox > /tmp/log 2>&1 & pid=$!
-          for i in $(seq 40); do
-            sleep 1
-            if xdotool search --name '^shinq Export$' > /dev/null 2>&1; then
-              sleep 3
-              kill -0 $pid && echo "Fenster ist da nach $i Sekunden: $1" && kill $pid && exit 0
-            fi
-          done
-          echo "Kein Fenster: $1"; cat /tmp/log; exit 1
-          X
-          chmod 755 /tmp/start.sh
+          cd /home/mod/test
+          version=$(node -p 'require("./package.json").version')
+          runuser -u mod -- env HOME=/home/mod xvfb-run -a dbus-run-session node test/update-echt.mjs shinq-export neu/shinq-Export-arch.pkg.tar.xz shinq-Export-arch.pkg.tar.xz --no-sandbox
+          pacman -Q shinq-export | tee /dev/stderr | grep -q " $version-"
+          pkill -u mod || true; sleep 2
           # Im Container gibt es kein FUSE, deshalb entpackt sich das AppImage hier selbst
-          runuser -u mod -- env HOME=/home/mod xvfb-run -a dbus-run-session bash /tmp/start.sh shinq-export
-          rm -f /tmp/log
-          runuser -u mod -- env HOME=/home/mod APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dbus-run-session bash /tmp/start.sh /home/mod/shinq-Export.AppImage
+          runuser -u mod -- env HOME=/home/mod APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dbus-run-session node test/update-echt.mjs /home/mod/test/alt/shinq-Export.AppImage neu/shinq-Export.AppImage shinq-Export.AppImage --no-sandbox
+          cmp alt/shinq-Export.AppImage neu/shinq-Export.AppImage
 
   release:
     needs: [windows, linux, arch]
@@ -104,13 +121,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
-        with: { path: fertig, merge-multiple: true }
+        with: { path: fertig, pattern: '{windows,linux}', merge-multiple: true }
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=v$(jq -r .version package.json)
           if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qx "$tag"; then echo "$tag gibt es schon, kein neues Release"; exit 0; fi
-          gh release create "$tag" fertig/shinq-Export.exe fertig/shinq-Export-arch.pkg.tar.xz fertig/shinq-Export.AppImage --target "$GITHUB_SHA" --title "shinq Export $tag" --notes 'Windows: `shinq-Export.exe` · Arch Linux: `sudo pacman -U shinq-Export-arch.pkg.tar.xz` · anderes Linux: `shinq-Export.AppImage`
+          gh release create "$tag" fertig/shinq-Export-Setup.exe fertig/shinq-Export-arch.pkg.tar.xz fertig/shinq-Export.AppImage --target "$GITHUB_SHA" --title "shinq Export $tag" --notes 'Windows: `shinq-Export-Setup.exe` · Arch Linux: `sudo pacman -U shinq-Export-arch.pkg.tar.xz` · anderes Linux: `shinq-Export.AppImage`
 
-          Zum Aktualisieren einfach die alte Datei ersetzen. Einrichtung, Anmeldungen und Kanäle bleiben erhalten.'
+          Einrichtung, Anmeldungen und Kanäle bleiben erhalten.'

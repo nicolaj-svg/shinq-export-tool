@@ -1,11 +1,13 @@
 // Fenster und Zugriff auf Windows. Alles läuft auf diesem PC, das Programm spricht nur mit Twitch und Google.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, powerSaveBlocker, safeStorage, shell } from 'electron'
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { chmod, copyFile, mkdir, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { openCore } from './lib/core.mjs'
+import { check, cleanUp, install, installKind } from './lib/update.mjs'
 import { setMock } from './lib/oauth.mjs'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
@@ -42,14 +44,32 @@ async function pickFile() {
   return file ? readFile(file, 'utf8') : ''
 }
 
-// Gibt es eine neuere Version? Solange das Repository privat ist, bekommt das Programm keine Antwort und schweigt.
-const REPO = 'nicolaj-svg/shinq-export-tool'
-async function newer() {
+// ---------- Updates ----------
+const FEED = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8')).updateFeed
+const kind = app.isPackaged ? installKind() : null
+let update = null, progress = 0, installing = false
+async function look() {
+  if (!kind) return null
+  try { update = await check(FEED, app.getVersion(), kind.asset) } catch (e) { console.error('Update:', e.message) }
+  return update && { version: update.version }
+}
+async function installUpdate() {
+  if (!update || installing) return ''
+  if (core.busy()) return 'Es läuft noch ein Export. Aktualisiere danach.'
+  installing = true
+  progress = 0
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: AbortSignal.timeout(10000) })
-    const latest = res.ok ? String((await res.json()).tag_name).replace(/^v/, '') : ''
-    return latest.localeCompare(app.getVersion(), 'en', { numeric: true }) > 0 ? latest : ''
-  } catch { return '' }
+    const restart = await install(update, kind, folder, n => { progress = n })
+    if (core.busy()) return 'Das Update ist da. Es gilt, sobald du das Programm nach dem Export neu startest.'
+    app.releaseSingleInstanceLock() // sonst beendet sich die neue Version sofort wieder
+    if (restart) restart()
+    else app.relaunch()
+    app.quit()
+    return ''
+  } catch (e) {
+    if (!e.known) console.error(e)
+    return e.known ? e.message : 'Das Update hat nicht geklappt'
+  } finally { installing = false }
 }
 
 let win, core, blocker = null
@@ -66,7 +86,6 @@ async function main() {
     folder, openLink, ytdlp, pickFile,
     // Alles liegt im Datenordner des Benutzers, nichts neben dem Programm. Ein Update tauscht nur das Programm.
     configFile: join(folder, 'shinq-Export.json'),
-    oldConfigFile: process.env.PORTABLE_EXECUTABLE_DIR ? join(process.env.PORTABLE_EXECUTABLE_DIR, 'shinq-Export.json') : '',
     // Das System verschlüsselt die Anmeldungen für das eigene Konto. Geht das nicht, gelten sie nur bis zum Schließen.
     lock: canLock ? value => safeStorage.encryptString(value).toString('base64') : null,
     unlock: canLock ? value => safeStorage.decryptString(Buffer.from(value, 'base64')) : null,
@@ -82,7 +101,11 @@ async function main() {
     if (['loginTwitch', 'connectYoutube'].includes(name)) { win?.show(); win?.focus() }
     return result
   })
-  ipcMain.handle('update', newer)
+  if (kind) cleanUp(kind, folder)
+  ipcMain.handle('version', () => app.getVersion())
+  ipcMain.handle('update', look)
+  ipcMain.handle('install', installUpdate)
+  ipcMain.handle('progress', () => progress)
   ipcMain.handle('copy', (_, text) => clipboard.writeText(String(text)))
   ipcMain.handle('open', (_, link) => openLink(link))
 

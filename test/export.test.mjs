@@ -118,13 +118,35 @@ test('Haken: schon auf YouTube, egal wer es hochgeladen hat', async () => {
   mock.broken = false
   mock.videos = []
 })
-test('Einladung statt Datei', async () => {
-  const code = (await core.call('invite')).data
-  const other = await start({ folder: await mkdtemp(join(tmpdir(), 'shinq-mod-')), configFile: join(await mkdtemp(join(tmpdir(), 'shinq-mod-')), 'c.json') })
-  assert.match((await other.call('join', 'Hallo')).error, /kein gültiger Code/)
-  assert.match((await other.call('join', 'shinq1-abc')).error, /kein gültiger Code/)
-  assert.equal((await other.call('join', `Hier ist das Programm:\n${code}\nViel Spaß`)).error, undefined)
-  assert.equal((await other.call('state')).data.config.googleClientId, SETUP.googleClientId)
+test('Einladung mit Kanälen und Passwort', async () => {
+  const { code, password, channels } = (await core.call('invite')).data
+  assert.deepEqual(channels, ['Shinq VODs', 'Zweitkanal'])
+  assert.match(password, /^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/)
+  assert.doesNotMatch(Buffer.from(code.slice(7), 'base64url').toString('latin1'), /refresh|r-google|shinqlive/)
+  const dir = await mkdtemp(join(tmpdir(), 'shinq-mod-'))
+  const other = await start({ folder: dir, configFile: join(dir, 'c.json') })
+  const join2 = (message, pw) => other.call('join', { message, password: pw })
+  assert.match((await join2('Hallo', password)).error, /kein gültiger Code/)
+  assert.match((await join2('shinq2-abc', password)).error, /kein gültiger Code/)
+  assert.match((await join2(code, '')).error, /Gib das Passwort ein/)
+  assert.match((await join2(code, 'falsch')).error, /Passwort stimmt nicht/)
+  assert.match((await join2(code.slice(0, -4), password)).error, /nicht vollständig/)
+  assert.deepEqual((await other.call('state')).data.channels, [])
+  assert.equal((await join2(`Hier ist das Programm:\n${code}\nViel Spaß`, ` ${password.toUpperCase()} `)).error, undefined)
+  const s = (await other.call('state')).data
+  assert.deepEqual(s.channels.map(c => [c.id, c.shared]), [['UC_a', true], ['UC_b', true]])
+  assert.equal(s.target, 'UC_b')
+  // Der Mod kann damit wirklich arbeiten
+  await other.call('loginTwitch')
+  assert.deepEqual((await other.call('vods')).data.unchecked, [])
+  assert.deepEqual((await other.call('invite')).data.channels, [], 'fremde Kanäle gibt er nicht weiter')
+  // Trennen beim Mod entzieht den anderen nichts, beim Besitzer schon
+  mock.revokes = 0
+  await other.call('disconnect', 'UC_a')
+  assert.equal(mock.revokes, 0)
+  // Alte Einladung ohne Passwort geht weiter
+  const old = 'shinq1-' + Buffer.from(JSON.stringify(Object.values((await state()).config))).toString('base64url')
+  assert.equal((await join2(old)).error, undefined)
 })
 test('Update: alte Einrichtung neben dem Programm wird übernommen', async () => {
   const old = await mkdtemp(join(tmpdir(), 'shinq-alt-')), fresh = await mkdtemp(join(tmpdir(), 'shinq-neu-'))
@@ -167,7 +189,9 @@ test('kaputte Datei: die Sicherung springt ein', async () => {
   assert.ok((await readdir(folder)).includes('daten.json.defekt'))
 })
 test('Kanal trennen', async () => {
+  mock.revokes = 0
   await core.call('disconnect', 'UC_b')
+  assert.equal(mock.revokes, 1)
   assert.equal((await state()).target, '')
   assert.deepEqual((await state()).channels.map(c => c.id), ['UC_a'])
 })

@@ -15,14 +15,16 @@ Unter „Releases“ herunterladen:
 ## Einrichten (einmal, der Streamer)
 1. „Selbst einrichten“ anklicken. Das Programm führt durch Twitch und Google.
 2. Anmelden, YouTube-Kanäle verbinden.
-3. „Mods einladen“ kopiert eine Nachricht mit Download-Link und Code. Den Mods schicken, sie fügen die ganze Nachricht im Programm ein. Der Code enthält das Google-Client-Secret, also nicht öffentlich posten.
+3. „Mods einladen“ erzeugt eine Nachricht und ein Passwort. Die Nachricht enthält Download-Link, Einrichtung und die Zugänge zu den YouTube-Kanälen, verschlüsselt mit dem Passwort. Beides getrennt verschicken. Der Mod fügt die ganze Nachricht im Programm ein (wer schon eingerichtet ist: unter „Einrichtung“) und meldet sich bei Twitch an.
+
+Wer Nachricht und Passwort hat, kann auf die Kanäle hochladen und auch private Videos sehen. Nur wer einen Kanal selbst verbunden hat, kann ihn weitergeben.
 
 ## Benutzen
-Der Mod meldet sich mit Twitch an. Das Programm prüft beim Anmelden und vor jedem Export, ob er Mod ist. Zum Verbinden eines YouTube-Kanals meldet sich dessen Besitzer auf dem PC einmal bei Google an. Mehrere Kanäle von verschiedenen Google-Konten gehen auch. Zielkanal und Verbindungen gelten nur für diesen PC.
+Der Mod meldet sich mit Twitch an. Das Programm prüft beim Anmelden und vor jedem Export, ob er Mod ist. Die Kanäle kommen mit der Einladung oder werden auf dem PC selbst verbunden. Mehrere Kanäle von verschiedenen Google-Konten gehen auch. Der gewählte Zielkanal gilt nur für diesen PC.
 
 **Haken:** Liegt ein VOD schon auf einem der verbundenen Kanäle, zeigt die Liste „✓ Auf YouTube“, egal wer es hochgeladen hat. Eigene Exporte erkennt das Programm an einem Tag im Video, andere an der Länge. Geprüft werden die letzten 200 Videos jedes Kanals. Uploads, die auf einem anderen PC gerade noch laufen, sieht es nicht.
 
-Einem Mod den Zugang nehmen: im [Google-Konto](https://myaccount.google.com/connections) des Kanals den Zugriff entziehen. Das trennt alle PCs, die mit diesem Konto verbunden sind.
+Einem Mod den Zugang nehmen: im [Google-Konto](https://myaccount.google.com/connections) des Kanals den Zugriff entziehen. Das trennt alle PCs. Danach den Kanal neu verbinden und den übrigen Mods eine neue Einladung schicken.
 
 - Der PC muss während des Exports an bleiben. Schlafen geht er so lange nicht von selbst.
 - Pro Stunde VOD müssen etwa 8 GB auf der Festplatte frei sein. Danach wird die Datei gelöscht.

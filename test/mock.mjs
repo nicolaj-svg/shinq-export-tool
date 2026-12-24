@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto'
 
 const USERS = { shinqlive: { id: '1', display_name: 'ShinqLive' }, mia: { id: '2', display_name: 'Mia' }, fremd: { id: '3', display_name: 'Fremd' } }
 export async function startExportMock() {
-  const mock = { login: 'mia', mods: new Set(['2']), live: false, channel: { id: 'UC_a', title: 'Shinq VODs' }, uploads: [], videos: [], broken: false, drops: 0, revoked: false, scope: 'x/youtube.upload x/youtube.readonly' }
+  const mock = { login: 'mia', mods: new Set(['2']), live: false, channel: { id: 'UC_a', title: 'Shinq VODs' }, revokes: 0, uploads: [], videos: [], broken: false, drops: 0, revoked: false, scope: 'x/youtube.upload x/youtube.readonly' }
   const tokens = {}, sessions = {}
   let challenge, pending = 0
   const server = createServer(async (req, res) => {
@@ -30,6 +30,7 @@ export async function startExportMock() {
       tokens[value] = user
       return json({ access_token: value, refresh_token: `r-${user}-${value}`, expires_in: 3600, scope: host.includes('google') ? mock.scope : [] })
     }
+    if (path === 'oauth2.googleapis.com/revoke') mock.revokes++
     if (path === 'oauth2.googleapis.com/revoke') return json({})
     if (host === 'upload' && sessions[rest[0]]) {
       const s = sessions[rest[0]], range = req.headers['content-range']

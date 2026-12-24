@@ -47,7 +47,7 @@ function draw() {
   $('#target-hint').textContent = channels.length ? 'Beim Starten kannst du für ein einzelnes VOD auch einen anderen Kanal wählen.' : 'Verbinde unten den ersten YouTube-Kanal.'
   $('#target').replaceChildren(...(channels.some(c => c.id === target) ? [] : [el('option', { value: '', textContent: 'Bitte wählen', disabled: true, selected: true })]), ...options(target))
 
-  $('#channels').replaceChildren(...channels.map(c => el('div', { className: 'card' }, line(c.title, c.broken ? 'Zugriff abgelaufen, bitte neu verbinden' : 'Verbunden', button('Trennen', () => disconnect(c), 'link danger'), c.broken))))
+  $('#channels').replaceChildren(...channels.map(c => el('div', { className: 'card' }, line(c.title, c.broken ? 'Zugriff abgelaufen, bitte neu verbinden' : c.shared ? 'Aus der Einladung' : 'Verbunden', button('Trennen', () => disconnect(c), 'link danger'), c.broken))))
 
   $('#jobs-box').hidden = !state.jobs.length
   $('#jobs').replaceChildren(...state.jobs.map(job => {
@@ -88,7 +88,7 @@ function openStart(vod) {
 }
 
 async function disconnect(channel) {
-  $('#confirm-text').textContent = `Laufende Exporte auf „${channel.title}“ brechen ab. Schon hochgeladene Videos bleiben.`
+  $('#confirm-text').textContent = `Laufende Exporte auf „${channel.title}“ brechen ab. Schon hochgeladene Videos bleiben.${channel.shared ? '' : ' Hast du den Kanal in einer Einladung verschickt, verlieren auch alle Mods den Zugang.'}`
   const box = $('#confirm')
   box.returnValue = 'no'
   box.showModal()
@@ -105,7 +105,7 @@ function openSetup() {
   form.elements.twitchChannel.value = state.config.twitchChannel
   form.elements.twitchClientId.value = state.config.twitchClientId
   for (const b of $$('[data-setup-close]')) b.hidden = !state.ready
-  setupStep(state.ready ? 'twitch' : 'start')
+  setupStep('start')
   show('setup')
 }
 function setupStep(name) {
@@ -148,20 +148,31 @@ $('#join').addEventListener('submit', async e => {
   e.preventDefault()
   $('#join-error').textContent = ''
   try {
-    await api('join', e.target.elements.code.value)
+    await api('join', { message: e.target.elements.code.value, password: e.target.elements.password.value })
     e.target.reset()
+    $('#join-password').hidden = true
     editing = false
     state = null
     load()
   } catch (err) { $('#join-error').textContent = err.message }
 })
+let invite = null
 $('#invite').addEventListener('click', async () => {
-  try {
-    const code = await api('invite')
-    await window.shinq.copy(`Hier ist das Programm für den VOD-Export von ${state.twitchChannel}:\nhttps://github.com/nicolaj-svg/shinq-export-tool/releases/latest\n\nWindows: shinq-Export.exe, Arch Linux: shinq-Export-arch.pkg.tar.xz, anderes Linux: shinq-Export.AppImage\n\nStarte es und füg diese ganze Nachricht dort ein. Bitte nicht weitergeben.\n${code}`)
-    toast('Einladung kopiert. Schick sie den Mods einfach als Nachricht.')
-  } catch (e) { toast(e.message, true) }
+  try { invite = await api('invite') } catch (e) { return toast(e.message, true) }
+  $('#invite-text').textContent = invite.channels.length ? `Diese Kanäle sind dabei: ${invite.channels.join(', ')}. Der Mod muss sich nur noch bei Twitch anmelden.`
+    : 'Achtung: Es ist kein Kanal dabei. Mitgeben kannst du nur Kanäle, die auf diesem PC selbst verbunden wurden.'
+  $('#invite-password').textContent = invite.password
+  $('#invite-box').showModal()
 })
+$('#invite-box').addEventListener('close', () => { invite = null; $('#invite-password').textContent = '' })
+const copied = async (button, text) => {
+  await window.shinq.copy(text)
+  button.textContent = 'Kopiert ✓'
+  setTimeout(() => { button.textContent = 'Kopieren' }, 2000)
+}
+$('#invite-message').addEventListener('click', e => copied(e.target, `Hier ist das Programm für den VOD-Export von ${state.twitchChannel}:\nhttps://github.com/nicolaj-svg/shinq-export-tool/releases/latest\n\nWindows: shinq-Export.exe, Arch Linux: shinq-Export-arch.pkg.tar.xz, anderes Linux: shinq-Export.AppImage\n\nStarte es und füg diese ganze Nachricht dort ein. Schon eingerichtet? Dann oben auf „Einrichtung“. Das Passwort bekommst du extra. Bitte nicht weitergeben.\n${invite.code}`))
+$('#invite-copy').addEventListener('click', e => copied(e.target, invite.password))
+$('#join').elements.code.addEventListener('input', e => { $('#join-password').hidden = !e.target.value.includes('shinq2-') })
 $('#setup-back').addEventListener('click', () => setupStep('twitch'))
 async function finishSetup(google) {
   await api('setup', { ...Object.fromEntries(new FormData($('#setup-twitch'))), ...google })

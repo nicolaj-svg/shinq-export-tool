@@ -71,3 +71,4 @@ dialog::backdrop { background: #04070fb8; }
 @media (max-width: 560px) { .steps .btn { grid-column: 2; justify-self: start; } }
 .done { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .done .link { min-height: 32px; padding: 0; color: var(--green); text-align: left; }
+code { font: 700 18px/1.4 ui-monospace, Consolas, monospace; user-select: all; }

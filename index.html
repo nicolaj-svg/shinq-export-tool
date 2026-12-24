@@ -10,13 +10,14 @@
 <main id="setup" class="panels" hidden>
   <h1 class="mark">shinq</h1>
   <div id="setup-start" class="stack">
-    <h2>Willkommen</h2>
+    <h2>Einladung</h2>
     <form id="join" class="stack">
       <label>Nachricht vom Streamer hier einfügen<textarea name="code" rows="4" spellcheck="false" required></textarea></label>
+      <label id="join-password" hidden>Passwort <small>bekommst du vom Streamer extra</small><input name="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
       <p class="error" id="join-error" role="alert"></p>
       <button class="btn hot" type="submit">Loslegen</button>
     </form>
-    <p class="hint">Du bist der Streamer und richtest alles zum ersten Mal ein?</p>
+    <p class="hint">Du bist der Streamer und richtest Twitch und Google ein?</p>
     <div class="row"><button class="btn line" id="setup-own" type="button">Selbst einrichten</button><button class="link" data-setup-close type="button">Abbrechen</button></div>
   </div>
   <form id="setup-twitch" class="stack" hidden>
@@ -90,6 +91,17 @@
     <label>Sichtbarkeit<select name="privacy"><option value="private">Privat</option><option value="unlisted">Nicht gelistet</option><option value="public">Öffentlich</option></select></label>
     <p class="error" id="start-error" role="alert"></p>
     <div class="row end"><button class="link" id="start-close" type="button">Abbrechen</button><button class="btn hot" type="submit">Export starten</button></div>
+  </form>
+</dialog>
+
+<dialog id="invite-box">
+  <form method="dialog" class="stack">
+    <h2>Mods einladen</h2>
+    <p class="hint" id="invite-text"></p>
+    <div class="line-up"><strong>1. Nachricht</strong><button class="btn line small" id="invite-message" type="button">Kopieren</button></div>
+    <div class="line-up"><span><strong>2. Passwort</strong><code id="invite-password"></code></span><button class="btn line small" id="invite-copy" type="button">Kopieren</button></div>
+    <p class="hint">Schick das Passwort getrennt, zum Beispiel per Sprachnachricht oder über eine andere App. Wer beides hat, kann auf die Kanäle hochladen und private Videos sehen.</p>
+    <div class="row end"><button class="btn hot" value="ok">Fertig</button></div>
   </form>
 </dialog>
 

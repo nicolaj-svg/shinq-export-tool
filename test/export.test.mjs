@@ -12,16 +12,17 @@ const { openCore } = await import('../lib/core.mjs')
 const { setMock } = await import('../lib/oauth.mjs')
 const { seconds } = await import('../lib/twitch.mjs')
 
-let mock, core, folder, picked = ''
+let mock, core, folder, picked = '', free = 1e12
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const start = (over = {}) => openCore({
   folder, configFile: join(folder, 'shinq-Export.json'), lock: s => Buffer.from(s).toString('hex'), unlock: s => Buffer.from(s, 'hex').toString(),
   openLink: async url => { fetch(url.replace('https://', mock.origin + '/')).catch(() => {}) },
-  pickFile: async () => picked,
+  pickFile: async () => picked, freeSpace: async () => free,
   ytdlp: async () => ({ program: process.execPath, args: [fileURLToPath(new URL('fake-ytdlp.mjs', import.meta.url))] }),
   ...over,
 })
 const state = async () => (await core.call('state')).data
+const idle = async () => { for (let i = 0; i < 400 && core.busy(); i++) await wait(25); assert.equal(core.busy(), false, 'Programm kommt nicht zur Ruhe') }
 async function until(check) {
   for (let i = 0; i < 200; i++) { const [job] = (await state()).jobs; if (check(job)) return job; await wait(25) }
   assert.fail('Export wurde nicht fertig')
@@ -97,8 +98,7 @@ test('Export läuft durch, auch wenn die Leitung abbricht', async () => {
   assert.deepEqual(up.meta.snippet.tags, ['twitch-vod-11'])
   assert.equal(up.meta.status.privacyStatus, 'unlisted')
   assert.match(up.meta.snippet.description, /20\.12\.2026/)
-  for (let i = 0; i < 100 && core.busy(); i++) await wait(20)
-  assert.equal(core.busy(), false)
+  await idle()
   assert.ok(!(await readdir(folder)).includes('vods'), 'Datei ist wieder gelöscht')
 })
 test('Haken: schon auf YouTube, egal wer es hochgeladen hat', async () => {
@@ -133,11 +133,18 @@ test('Update: alte Einrichtung neben dem Programm wird übernommen', async () =>
   assert.equal((await updated.call('state')).data.ready, true)
   assert.match(await readFile(join(fresh, 'c.json'), 'utf8'), /shinqlive/)
 })
+test('zu wenig Platz auf der Festplatte', async () => {
+  free = 1e9
+  await run({ vod: '22' })
+  assert.match((await until(j => j.status === 'failed')).error, /etwa 25 GB müssen auf dem PC frei sein/)
+  await idle()
+  free = 1e12
+})
 test('Abbrechen', async () => {
   const { data: id } = await run({ vod: '22' })
   await until(j => j.status === 'download')
   await core.call('cancel', id)
-  await wait(500)
+  await idle()
   assert.equal((await until(() => true)).status, 'canceled')
   assert.equal(mock.uploads.length, 1)
 })
